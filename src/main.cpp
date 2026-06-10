@@ -1,5 +1,4 @@
 #include <libqalculate/Calculator.h>
-#include <print>
 #include <pybind11/pybind11.h>
 
 #define STRINGIFY(x) #x
@@ -64,6 +63,11 @@ public:
         std::move(expr), m_timeout_ms, m_eval_opts, m_print_opts, nullptr);
     return result;
   }
+  int test_gil_sleep(int a, int b, int ms) {
+    py::gil_scoped_release release;
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+    return a + b;
+  }
 };
 
 PYBIND11_MODULE(pyqalc, m) {
@@ -97,6 +101,7 @@ PYBIND11_MODULE(pyqalc, m) {
            &PyQalc::set_allow_impure_expressions)
       .def("get_allow_impure_expressions",
            &PyQalc::get_allow_impure_expressions)
+      .def("test_gil_sleep", &PyQalc::test_gil_sleep)
       // comment to avoid the semicolon being added to same line
       ;
   m.def("add", &add, R"pbdoc(
