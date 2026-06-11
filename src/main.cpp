@@ -1,5 +1,8 @@
+#include <libqalculate/BuiltinFunctions.h>
 #include <libqalculate/Calculator.h>
+#include <libqalculate/Function.h>
 #include <pybind11/pybind11.h>
+#include <stdexcept>
 
 #define STRINGIFY(x) #x
 #define MACRO_STRINGIFY(x) STRINGIFY(x)
@@ -9,6 +12,23 @@ int add(int i, int j) { return i + j; }
 namespace py = pybind11;
 
 static Calculator *calc;
+
+template <class Base> class DisabledFunction : public Base {
+  std::string error_msg() const {
+    const std::string name = this->name();
+    return std::format("function {} is disabled", name);
+  }
+
+public:
+  DisabledFunction() : Base() {}
+  int calculate(MathStructure &, const MathStructure &,
+                const EvaluationOptions &) override {
+    const std::string msg = error_msg();
+    throw std::runtime_error(msg);
+  }
+};
+static DisabledFunction<ExportFunction> *disabled_export_function = nullptr;
+static DisabledFunction<LoadFunction> *disabled_load_function = nullptr;
 
 struct PyQalc {
   uint64_t m_timeout_ms = 10'000;
@@ -28,13 +48,26 @@ public:
   };
   void set_timeout_msec(uint64_t ms) { m_timeout_ms = ms; }
   uint64_t get_timeout_msec() const { return m_timeout_ms; }
-  bool load_exchange_rates() { return calc->loadExchangeRates(); }
-  bool load_global_defs() { return calc->loadGlobalDefinitions(); }
-  bool load_local_defs() { return calc->loadLocalDefinitions(); }
+  bool load_exchange_rates() {
+    auto ret = calc->loadExchangeRates();
+    // replace_funcs();
+    return ret;
+  }
+  bool load_global_defs() {
+    auto ret = calc->loadGlobalDefinitions();
+    // replace_funcs();
+    return ret;
+  }
+  bool load_local_defs() {
+    auto ret = calc->loadLocalDefinitions();
+    // replace_funcs();
+    return ret;
+  }
   void init_everything() {
     load_exchange_rates();
     load_global_defs();
     load_local_defs();
+    // replace_funcs();
   }
   void use_twos_complement_for_bin(bool use) {
     m_eval_opts.parse_options.twos_complement = use;
@@ -50,6 +83,19 @@ public:
   }
   void set_allow_impure_expressions(bool allow) {
     allow_impure_expressions = allow;
+  }
+  static void enable_sandboxing() {
+    if (!calc) {
+      calc = new Calculator();
+    }
+    if (!disabled_export_function) {
+      disabled_export_function = new DisabledFunction<ExportFunction>();
+    }
+    if (!disabled_load_function) {
+      disabled_load_function = new DisabledFunction<LoadFunction>();
+    }
+    calc->addFunction(disabled_export_function);
+    calc->addFunction(disabled_load_function);
   }
   bool get_allow_impure_expressions() const { return allow_impure_expressions; }
   std::string calculate_and_print(std::string expr) {
@@ -104,18 +150,7 @@ PYBIND11_MODULE(pyqalc, m) {
       .def("test_gil_sleep", &PyQalc::test_gil_sleep)
       // comment to avoid the semicolon being added to same line
       ;
-  m.def("add", &add, R"pbdoc(
-        Add two numbers
-
-        Some other explanation about the add function.
-    )pbdoc");
-
-  m.def("subtract", [](int i, int j) { return i - j; }, R"pbdoc(
-        Subtract two numbers
-
-        Some other explanation about the subtract function.
-    )pbdoc");
-
+  m.def("enable_sandboxing", &PyQalc::enable_sandboxing);
 #ifdef VERSION_INFO
   m.attr("__version__") = MACRO_STRINGIFY(VERSION_INFO);
 #else
