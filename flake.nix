@@ -32,8 +32,8 @@
 										python313Packages.pybind11
 										python313Packages.uv
 										python313Packages.pytest
-                                        python313Packages.auditwheel
-                                        python313Packages.build
+										python313Packages.auditwheel
+										python313Packages.build
 									]))
 							libqalculate
 							curl
